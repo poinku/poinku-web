@@ -1,0 +1,616 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  CheckCircle2,
+  LogOut,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Store,
+} from "lucide-react";
+import {
+  API_BASE_URL,
+  type GeneratedToken,
+  type MerchantAccount,
+  type MerchantStore,
+} from "@/lib/api";
+import PoinkuLogo from "@/components/PoinkuLogo";
+
+const TOKEN_STORAGE_KEY = "poinku_merchant_token";
+
+export default function MerchantPortalClient() {
+  const [token, setToken] = useState<string | null>(null);
+  const [account, setAccount] = useState<MerchantAccount | null>(null);
+  const [stores, setStores] = useState<MerchantStore[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Auth form state
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [storeName, setStoreName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // New store modal/inline state
+  const [showNewStore, setShowNewStore] = useState(false);
+  const [newStoreName, setNewStoreName] = useState("");
+
+  // Coupon / QR generation state
+  const [pointSystemId, setPointSystemId] = useState("");
+  const [points, setPoints] = useState(1);
+  const [billReference, setBillReference] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [generated, setGenerated] = useState<GeneratedToken | null>(null);
+  const [claimStatus, setClaimStatus] = useState<string>("PENDING");
+  const [claimedBy, setClaimedBy] = useState<string | null>(null);
+
+  const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!saved) {
+      setLoading(false);
+      return;
+    }
+    void loadProfile(saved);
+  }, []);
+
+  useEffect(() => {
+    if (selectedStore && selectedStore.pointSystems.length > 0) {
+      setPointSystemId(selectedStore.pointSystems[0].id);
+    } else {
+      setPointSystemId("");
+    }
+    setGenerated(null);
+    setClaimStatus("PENDING");
+    setClaimedBy(null);
+  }, [selectedStoreId, selectedStore]);
+
+  // Poll QR claim status while pending
+  useEffect(() => {
+    if (!generated || claimStatus !== "PENDING") return;
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/api/pos/token-status/${generated.token}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.status && data.status !== "PENDING") {
+          setClaimStatus(data.status);
+          setClaimedBy(data.claimedByPhone || data.claimedByEmail || null);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 2500);
+    return () => clearInterval(interval);
+  }, [generated, claimStatus]);
+
+  async function loadProfile(sessionToken: string) {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/me`, {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      if (!res.ok) {
+        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+        setToken(null);
+        setAccount(null);
+        setStores([]);
+        return;
+      }
+      const data = await res.json();
+      setToken(sessionToken);
+      setAccount(data.account);
+      setStores(data.stores ?? []);
+    } catch {
+      setError("Could not connect to Poinku API.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAuth(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const endpoint =
+        authMode === "login"
+          ? "/api/merchant/auth/login"
+          : "/api/merchant/auth/register";
+      const payload =
+        authMode === "login"
+          ? { email, password }
+          : { email, password, name, storeName };
+
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Authentication failed.");
+        return;
+      }
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      setToken(data.token);
+      setAccount(data.account);
+      setStores(data.stores ?? []);
+      if ((data.stores ?? []).length === 1) {
+        setSelectedStoreId(data.stores[0].id);
+      }
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleLogout() {
+    if (token) {
+      await fetch(`${API_BASE_URL}/api/merchant/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setToken(null);
+    setAccount(null);
+    setStores([]);
+    setSelectedStoreId(null);
+    setGenerated(null);
+  }
+
+  async function handleCreateStore(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !newStoreName.trim()) return;
+    setError(null);
+    const res = await fetch(`${API_BASE_URL}/api/merchant/stores`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ name: newStoreName.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to create store.");
+      return;
+    }
+    setStores(data.stores ?? []);
+    setSelectedStoreId(data.store.id);
+    setNewStoreName("");
+    setShowNewStore(false);
+  }
+
+  async function handleGenerateQr(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedStore) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/pos/generate-token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          merchantId: selectedStore.id,
+          pointSystemId: pointSystemId || undefined,
+          points,
+          billReference: billReference.trim() || undefined,
+          expiryMinutes: selectedStore.qrExpiryMinutes || 15,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to generate QR code.");
+        return;
+      }
+      setGenerated(data);
+      setClaimStatus("PENDING");
+      setClaimedBy(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        Loading Poinku Merchant Portal...
+      </div>
+    );
+  }
+
+  // Step 1: Login / Register
+  if (!account || !token) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12">
+        <Link href="/" className="mb-6 flex items-center">
+          <PoinkuLogo size="lg" />
+        </Link>
+
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <h1 className="text-2xl font-black text-slate-900">
+            {authMode === "login" ? "Merchant Sign In" : "Create Merchant Account"}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Manage your stores and generate loyalty QR coupons.
+          </p>
+
+          {error && (
+            <div className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleAuth} className="mt-6 space-y-4">
+            {authMode === "register" && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Your Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Budi Santoso"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    First Business / Store Name
+                  </label>
+                  <input
+                    type="text"
+                    value={storeName}
+                    onChange={(e) => setStoreName(e.target.value)}
+                    placeholder="Kopi Nusantara"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Email
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="owner@store.com"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {submitting
+                ? "Please wait..."
+                : authMode === "login"
+                  ? "Sign In"
+                  : "Create Account"}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode(authMode === "login" ? "register" : "login");
+              setError(null);
+            }}
+            className="mt-5 w-full text-center text-sm font-medium text-indigo-600 hover:text-indigo-700"
+          >
+            {authMode === "login"
+              ? "Need an account? Register here"
+              : "Already have an account? Sign in"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+          <Link href="/" className="flex items-center">
+            <PoinkuLogo size="sm" suffix="merchant" />
+          </Link>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm text-slate-600 sm:inline">
+              {account.name}
+            </span>
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        {error && (
+          <div className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {/* Step 2: Choose Business / Store */}
+        {!selectedStore ? (
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-black">Choose a Business / Store</h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Select which store you want to issue coupons and points for.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowNewStore((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add Store
+              </button>
+            </div>
+
+            {showNewStore && (
+              <form
+                onSubmit={handleCreateStore}
+                className="mt-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row"
+              >
+                <input
+                  type="text"
+                  required
+                  value={newStoreName}
+                  onChange={(e) => setNewStoreName(e.target.value)}
+                  placeholder="Enter new store name"
+                  className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+                >
+                  Create Store
+                </button>
+              </form>
+            )}
+
+            {stores.length === 0 ? (
+              <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+                <Store className="mx-auto h-10 w-10 text-slate-400" />
+                <p className="mt-3 text-sm font-semibold text-slate-700">
+                  No stores yet
+                </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Click &ldquo;Add Store&rdquo; above to create your first business.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {stores.map((store) => (
+                  <button
+                    key={store.id}
+                    onClick={() => setSelectedStoreId(store.id)}
+                    className="flex flex-col items-start rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md"
+                  >
+                    <div
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black text-white"
+                      style={{ backgroundColor: store.primaryColor || "#4F46E5" }}
+                    >
+                      {store.name.slice(0, 2).toUpperCase()}
+                    </div>
+                    <h2 className="mt-4 text-lg font-bold text-slate-900">
+                      {store.name}
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {store.pointSystems.length} point program(s) •{" "}
+                      {store.counts.wallets} customer(s)
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Step 3: Give Coupons -> Generate & Show QR */
+          <div>
+            <button
+              onClick={() => setSelectedStoreId(null)}
+              className="mb-4 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              ← Switch Store
+            </button>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h1 className="text-xl font-black">{selectedStore.name}</h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Give coupons or points and show the generated QR code.
+                </p>
+                <a
+                  href={`/wallet/${selectedStore.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-block text-xs font-semibold text-indigo-600 underline"
+                >
+                  Customer points page: /wallet/{selectedStore.slug}
+                </a>
+
+                <form onSubmit={handleGenerateQr} className="mt-6 space-y-4">
+                  {selectedStore.pointSystems.length > 0 && (
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Coupon / Point Program
+                      </label>
+                      <select
+                        value={pointSystemId}
+                        onChange={(e) => setPointSystemId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                      >
+                        {selectedStore.pointSystems.map((ps) => (
+                          <option key={ps.id} value={ps.id}>
+                            {ps.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Points / Stamps to Give
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {[1, 2, 3, 5].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setPoints(preset)}
+                          className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+                            points === preset
+                              ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                              : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          +{preset}
+                        </button>
+                      ))}
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={points}
+                        onChange={(e) =>
+                          setPoints(Math.max(1, Number(e.target.value) || 1))
+                        }
+                        className="w-20 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Receipt / Bill Reference (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={billReference}
+                      onChange={(e) => setBillReference(e.target.value)}
+                      placeholder="e.g. INV-1024"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={generating}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    <QrCode className="h-4 w-4" />
+                    {generating ? "Generating QR..." : `Generate QR (+${points} pts)`}
+                  </button>
+                </form>
+              </div>
+
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+                {!generated ? (
+                  <>
+                    <QrCode className="h-14 w-14 text-slate-300" />
+                    <p className="mt-4 text-sm font-semibold text-slate-700">
+                      No active QR code
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Choose points and generate a QR code for your customer to scan.
+                    </p>
+                  </>
+                ) : claimStatus === "CLAIMED" ? (
+                  <>
+                    <CheckCircle2 className="h-16 w-16 text-emerald-500" />
+                    <h2 className="mt-4 text-xl font-black text-emerald-700">
+                      Points Claimed!
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      +{generated.points} points added
+                      {claimedBy ? ` to ${claimedBy}` : ""}.
+                    </p>
+                    <button
+                      onClick={() => setGenerated(null)}
+                      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      Issue Another Coupon
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+                      Scan to claim +{generated.points} points
+                    </p>
+                    <img
+                      src={generated.qrDataUrl}
+                      alt="Poinku Coupon QR Code"
+                      className="mt-4 h-64 w-64 rounded-2xl border border-slate-200 p-2"
+                    />
+                    <p className="mt-3 text-xs text-slate-500">
+                      Bill Ref: <span className="font-mono font-semibold">{generated.billReference}</span>
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Waiting for customer to scan...
+                    </p>
+                    <a
+                      href={`/claim/${generated.token}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-4 text-xs font-semibold text-indigo-600 underline"
+                    >
+                      Open temporary claim URL
+                    </a>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
