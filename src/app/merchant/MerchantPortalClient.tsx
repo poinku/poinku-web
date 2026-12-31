@@ -17,6 +17,7 @@ import {
   type MerchantStore,
 } from "@/lib/api";
 import PoinkuLogo from "@/components/PoinkuLogo";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 
 const TOKEN_STORAGE_KEY = "poinku_merchant_token";
 
@@ -138,6 +139,34 @@ export default function MerchantPortalClient() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Authentication failed.");
+        return;
+      }
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      setToken(data.token);
+      setAccount(data.account);
+      setStores(data.stores ?? []);
+      if ((data.stores ?? []).length === 1) {
+        setSelectedStoreId(data.stores[0].id);
+      }
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleCredential(idToken: string) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Google sign-in failed.");
         return;
       }
       window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
@@ -326,6 +355,18 @@ export default function MerchantPortalClient() {
                   : "Create Account"}
             </button>
           </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs font-medium text-slate-400">or</span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <GoogleSignInButton
+            mode={authMode}
+            onCredential={handleGoogleCredential}
+            onError={(msg) => setError(msg)}
+          />
 
           <button
             type="button"
