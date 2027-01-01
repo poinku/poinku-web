@@ -44,6 +44,7 @@ export default function MerchantPortalClient() {
   const [newStoreName, setNewStoreName] = useState("");
 
   // Coupon / QR generation state
+  const [rewardType, setRewardType] = useState<"STAMP" | "POIN">("STAMP");
   const [pointSystemId, setPointSystemId] = useState("");
   const [points, setPoints] = useState(1);
   const [billReference, setBillReference] = useState("");
@@ -54,6 +55,12 @@ export default function MerchantPortalClient() {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
+  const stampPrograms =
+    selectedStore?.pointSystems.filter((ps) => ps.ruleType === "FIXED") ?? [];
+  const poinPrograms =
+    selectedStore?.pointSystems.filter((ps) => ps.ruleType !== "FIXED") ?? [];
+  const activePointSystem =
+    selectedStore?.pointSystems.find((ps) => ps.id === pointSystemId) ?? null;
 
   useEffect(() => {
     const saved = window.localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -65,15 +72,17 @@ export default function MerchantPortalClient() {
   }, []);
 
   useEffect(() => {
-    if (selectedStore && selectedStore.pointSystems.length > 0) {
-      setPointSystemId(selectedStore.pointSystems[0].id);
+    // Never pre-select a generic stamp promotion; merchant must choose explicitly for stamps.
+    if (rewardType === "POIN") {
+      setPointSystemId(poinPrograms[0]?.id ?? "");
     } else {
       setPointSystemId("");
     }
     setGenerated(null);
     setClaimStatus("PENDING");
     setClaimedBy(null);
-  }, [selectedStoreId, selectedStore]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedStoreId, rewardType]);
 
   // Poll QR claim status while pending
   useEffect(() => {
@@ -281,6 +290,10 @@ export default function MerchantPortalClient() {
   async function handleGenerateQr(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedStore) return;
+    if (rewardType === "STAMP" && !pointSystemId) {
+      setError("Please select which stamp promotion this stamp is for.");
+      return;
+    }
     setGenerating(true);
     setError(null);
     try {
@@ -290,6 +303,7 @@ export default function MerchantPortalClient() {
         body: JSON.stringify({
           merchantId: selectedStore.id,
           pointSystemId: pointSystemId || undefined,
+          rewardType,
           points,
           billReference: billReference.trim() || undefined,
           expiryMinutes: selectedStore.qrExpiryMinutes || 15,
@@ -574,28 +588,102 @@ export default function MerchantPortalClient() {
                 </a>
 
                 <form onSubmit={handleGenerateQr} className="mt-6 space-y-4">
-                  {selectedStore.pointSystems.length > 0 && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      1. Reward Type
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRewardType("STAMP");
+                          setError(null);
+                        }}
+                        className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                          rewardType === "STAMP"
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Stamp (Promo-specific)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRewardType("POIN");
+                          setError(null);
+                        }}
+                        className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                          rewardType === "POIN"
+                            ? "border-orange-500 bg-orange-50 text-orange-700"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Poin (Never expires)
+                      </button>
+                    </div>
+                  </div>
+
+                  {rewardType === "STAMP" ? (
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Coupon / Point Program
+                        2. Select Stamp Promotion{" "}
+                        <span className="text-red-500">*</span>
                       </label>
-                      <select
-                        value={pointSystemId}
-                        onChange={(e) => setPointSystemId(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
-                      >
-                        {selectedStore.pointSystems.map((ps) => (
-                          <option key={ps.id} value={ps.id}>
-                            {ps.name}
-                          </option>
-                        ))}
-                      </select>
+                      {stampPrograms.length === 0 ? (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                          No active stamp promotions found for this store.
+                        </p>
+                      ) : (
+                        <select
+                          required
+                          value={pointSystemId}
+                          onChange={(e) => setPointSystemId(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                        >
+                          <option value="">Select a stamp promotion...</option>
+                          {stampPrograms.map((ps) => {
+                            const linkedPromo = selectedStore.promotions?.find(
+                              (p) => p.id === ps.promotionId
+                            );
+                            return (
+                              <option key={ps.id} value={ps.id}>
+                                {ps.name}
+                                {linkedPromo ? ` — ${linkedPromo.title}` : ""}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      )}
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Stamps are tied to the chosen promotion and cannot be used
+                        on other stamp promotions.
+                      </p>
                     </div>
+                  ) : (
+                    poinPrograms.length > 0 && (
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          2. Poin Program
+                        </label>
+                        <select
+                          value={pointSystemId}
+                          onChange={(e) => setPointSystemId(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                        >
+                          {poinPrograms.map((ps) => (
+                            <option key={ps.id} value={ps.id}>
+                              {ps.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )
                   )}
 
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Points / Stamps to Give
+                      3. {rewardType === "STAMP" ? "Stamps to Give" : "Poin to Give"}
                     </label>
                     <div className="flex items-center gap-2">
                       {[1, 2, 3, 5].map((preset) => (
@@ -640,11 +728,17 @@ export default function MerchantPortalClient() {
 
                   <button
                     type="submit"
-                    disabled={generating}
+                    disabled={
+                      generating || (rewardType === "STAMP" && !pointSystemId)
+                    }
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
                   >
                     <QrCode className="h-4 w-4" />
-                    {generating ? "Generating QR..." : `Generate QR (+${points} pts)`}
+                    {generating
+                      ? "Generating QR..."
+                      : rewardType === "STAMP"
+                        ? `Generate QR (+${points} ${points === 1 ? "stamp" : "stamps"})`
+                        : `Generate QR (+${points} Poin)`}
                   </button>
                 </form>
               </div>
@@ -681,7 +775,12 @@ export default function MerchantPortalClient() {
                 ) : (
                   <>
                     <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                      Scan to claim +{generated.points} points
+                      Scan to claim +{generated.points}{" "}
+                      {rewardType === "STAMP"
+                        ? `${generated.points === 1 ? "stamp" : "stamps"}${
+                            activePointSystem ? ` for ${activePointSystem.name}` : ""
+                          }`
+                        : "Poin"}
                     </p>
                     <img
                       src={generated.qrDataUrl}

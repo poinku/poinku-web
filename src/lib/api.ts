@@ -4,6 +4,7 @@ export const API_BASE_URL = (
 
 export interface PointSystemSummary {
   id: string;
+  promotionId: string | null;
   name: string;
   description: string | null;
   icon: string;
