@@ -234,7 +234,7 @@ export default function MerchantPortalClient() {
   }
 
   async function handleImageUpload(
-    kind: "reward" | "promotion",
+    kind: "reward" | "promotion" | "store-banner",
     targetId: string,
     file: File
   ) {
@@ -259,7 +259,9 @@ export default function MerchantPortalClient() {
       const patchUrl =
         kind === "reward"
           ? `${API_BASE_URL}/api/merchant/rewards/${targetId}`
-          : `${API_BASE_URL}/api/merchant/promotions/${targetId}`;
+          : kind === "promotion"
+            ? `${API_BASE_URL}/api/merchant/promotions/${targetId}`
+            : `${API_BASE_URL}/api/merchant/stores/${targetId}`;
       const patchBody =
         kind === "reward"
           ? { imageUrl: uploadData.url }
@@ -571,6 +573,57 @@ export default function MerchantPortalClient() {
             >
               ← Switch Store
             </button>
+
+            {/* Store Background Banner */}
+            <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="relative h-36 w-full bg-slate-100 sm:h-44">
+                {selectedStore.bannerUrl ? (
+                  <img
+                    src={selectedStore.bannerUrl}
+                    alt={`${selectedStore.name} banner`}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                    No store background banner uploaded yet
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
+                  <div className="text-white">
+                    <p className="text-sm font-black sm:text-base">
+                      {selectedStore.name}
+                    </p>
+                    <p className="text-[11px] text-white/80">
+                      Store page background banner
+                    </p>
+                  </div>
+                  <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-white">
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    {uploadingKey === `store-banner:${selectedStore.id}`
+                      ? "Uploading..."
+                      : "Upload Store Banner"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingKey === `store-banner:${selectedStore.id}`}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          void handleImageUpload(
+                            "store-banner",
+                            selectedStore.id,
+                            file
+                          );
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

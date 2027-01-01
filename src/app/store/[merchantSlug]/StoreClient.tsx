@@ -37,6 +37,7 @@ interface MerchantInfo {
   name: string;
   slug: string;
   description: string | null;
+  bannerUrl?: string | null;
   primaryColor: string;
   promotions?: PromotionItem[];
   rewards: RewardItem[];
@@ -343,14 +344,47 @@ export default function StoreClient({
           <div className="space-y-5">
             {/* Store Header */}
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              {merchant.promotions?.[0]?.bannerUrl && (
-                <img
-                  src={merchant.promotions[0].bannerUrl}
-                  alt={merchant.promotions[0].title}
-                  className="h-40 w-full object-cover"
-                />
+              {merchant.bannerUrl ? (
+                <div className="relative h-44 w-full">
+                  <img
+                    src={merchant.bannerUrl}
+                    alt={`${merchant.name} banner`}
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 flex items-center gap-3.5 p-5 text-white">
+                    <div
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/80 text-sm font-black text-white shadow-sm"
+                      style={{
+                        backgroundColor: merchant.primaryColor || "#4F46E5",
+                      }}
+                    >
+                      {merchant.name.slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <h1 className="text-xl font-black drop-shadow-sm">
+                        {merchant.name}
+                      </h1>
+                      {merchant.description && (
+                        <p className="line-clamp-2 text-xs text-white/90">
+                          {merchant.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                merchant.promotions?.[0]?.bannerUrl && (
+                  <img
+                    src={merchant.promotions[0].bannerUrl}
+                    alt={merchant.promotions[0].title}
+                    className="h-40 w-full object-cover"
+                  />
+                )
               )}
+              {(!merchant.bannerUrl || overview) && (
               <div className="p-6">
+              {!merchant.bannerUrl && (
               <div className="flex items-center gap-4">
                 <div
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-sm font-black text-white"
@@ -371,6 +405,7 @@ export default function StoreClient({
                   )}
                 </div>
               </div>
+              )}
 
               {overview && (
                 <div className="mt-5 rounded-xl bg-indigo-50 p-4">
@@ -394,6 +429,7 @@ export default function StoreClient({
                 </div>
               )}
               </div>
+              )}
             </div>
 
             {error && (

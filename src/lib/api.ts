@@ -43,6 +43,7 @@ export interface MerchantStore {
   slug: string;
   description: string | null;
   logoUrl: string | null;
+  bannerUrl: string | null;
   primaryColor: string;
   address: string | null;
   phone: string | null;
