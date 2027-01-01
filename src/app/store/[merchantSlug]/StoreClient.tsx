@@ -74,7 +74,7 @@ interface CustomerOverview {
   wallets: CustomerWalletRow[];
 }
 
-export default function WalletClient({
+export default function StoreClient({
   merchantSlug,
 }: {
   merchantSlug: string;

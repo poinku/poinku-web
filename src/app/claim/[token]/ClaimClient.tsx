@@ -97,7 +97,7 @@ export default function ClaimClient({ token }: { token: string }) {
               <strong>{claimedBalance} points</strong>.
             </p>
             <Link
-              href={`/wallet/${info.merchant.slug}`}
+              href={`/store/${info.merchant.slug}`}
               className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
             >
               Check My Points at {info.merchant.name}

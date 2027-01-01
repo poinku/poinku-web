@@ -565,12 +565,12 @@ export default function MerchantPortalClient() {
                   Give coupons or points and show the generated QR code.
                 </p>
                 <a
-                  href={`/wallet/${selectedStore.slug}`}
+                  href={`/store/${selectedStore.slug}`}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-2 inline-block text-xs font-semibold text-indigo-600 underline"
                 >
-                  Customer points page: /wallet/{selectedStore.slug}
+                  Store page: /store/{selectedStore.slug}
                 </a>
 
                 <form onSubmit={handleGenerateQr} className="mt-6 space-y-4">

@@ -47,6 +47,12 @@ export default function HomePage() {
               Vouchers
             </a>
             <Link
+              href="/wallet"
+              className="text-sm font-semibold text-[#1E1B4B] hover:text-indigo-700"
+            >
+              My Wallet
+            </Link>
+            <Link
               href="/merchant"
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700"
             >
