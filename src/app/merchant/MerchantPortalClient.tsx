@@ -5,12 +5,15 @@ import Link from "next/link";
 import {
   CheckCircle2,
   ImagePlus,
+  Lock,
   LogOut,
   Plus,
   QrCode,
   RefreshCw,
+  ShieldCheck,
   Store,
   Ticket,
+  Unlock,
 } from "lucide-react";
 import {
   API_BASE_URL,
@@ -43,7 +46,7 @@ export default function MerchantPortalClient() {
   const [showNewStore, setShowNewStore] = useState(false);
   const [newStoreName, setNewStoreName] = useState("");
 
-  // Coupon / QR generation state
+  // Voucher / QR generation state
   const [rewardType, setRewardType] = useState<"STAMP" | "POIN">("STAMP");
   const [pointSystemId, setPointSystemId] = useState("");
   const [points, setPoints] = useState(1);
@@ -54,7 +57,19 @@ export default function MerchantPortalClient() {
   const [claimedBy, setClaimedBy] = useState<string | null>(null);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
+  // Owner Mode security state (PIN kept in memory only, never localStorage)
+  const [unlockedOwnerPin, setUnlockedOwnerPin] = useState<string | null>(null);
+  const [showOwnerModal, setShowOwnerModal] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
+  const ownerUnlocked =
+    Boolean(account) &&
+    (!account?.hasOwnerPin || Boolean(unlockedOwnerPin));
+  const isStoreOwner = !selectedStore || selectedStore.role === "OWNER";
+  const canManageStore = isStoreOwner && ownerUnlocked;
   const stampPrograms =
     selectedStore?.pointSystems.filter((ps) => ps.ruleType === "FIXED") ?? [];
   const poinPrograms =
@@ -208,6 +223,42 @@ export default function MerchantPortalClient() {
     setStores([]);
     setSelectedStoreId(null);
     setGenerated(null);
+    setUnlockedOwnerPin(null);
+  }
+
+  async function handleOwnerPinSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !account) return;
+    setPinBusy(true);
+    setPinError(null);
+    try {
+      const endpoint = account.hasOwnerPin
+        ? "/api/merchant/owner-pin/verify"
+        : "/api/merchant/owner-pin";
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ pin: pinInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPinError(data.error || "Invalid Owner PIN.");
+        return;
+      }
+      setUnlockedOwnerPin(pinInput.trim());
+      if (!account.hasOwnerPin) {
+        setAccount({ ...account, hasOwnerPin: true });
+      }
+      setPinInput("");
+      setShowOwnerModal(false);
+    } catch {
+      setPinError("Could not reach Poinku API.");
+    } finally {
+      setPinBusy(false);
+    }
   }
 
   async function handleCreateStore(e: React.FormEvent) {
@@ -219,6 +270,7 @@ export default function MerchantPortalClient() {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
       },
       body: JSON.stringify({ name: newStoreName.trim() }),
     });
@@ -272,6 +324,7 @@ export default function MerchantPortalClient() {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
         },
         body: JSON.stringify(patchBody),
       });
@@ -347,7 +400,7 @@ export default function MerchantPortalClient() {
             {authMode === "login" ? "Merchant Sign In" : "Create Merchant Account"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Manage your stores and generate loyalty QR coupons.
+            Manage your stores and generate loyalty QR vouchers.
           </p>
 
           {error && (
@@ -465,7 +518,43 @@ export default function MerchantPortalClient() {
           <Link href="/" className="flex items-center">
             <PoinkuLogo size="sm" suffix="merchant" />
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {account.hasOwnerPin ? (
+              unlockedOwnerPin ? (
+                <button
+                  onClick={() => setUnlockedOwnerPin(null)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                  title="Click to lock back into Staff Mode"
+                >
+                  <Unlock className="h-3.5 w-3.5" />
+                  Owner Mode
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setPinInput("");
+                    setPinError(null);
+                    setShowOwnerModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Staff Mode • Unlock
+                </button>
+              )
+            ) : (
+              <button
+                onClick={() => {
+                  setPinInput("");
+                  setPinError(null);
+                  setShowOwnerModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Set Owner PIN
+              </button>
+            )}
             <span className="hidden text-sm text-slate-600 sm:inline">
               {account.name}
             </span>
@@ -481,6 +570,61 @@ export default function MerchantPortalClient() {
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-8">
+        {showOwnerModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+              <div className="flex items-center gap-2 text-[#1E1B4B]">
+                <Lock className="h-5 w-5 text-indigo-600" />
+                <h2 className="text-lg font-black">
+                  {account.hasOwnerPin ? "Unlock Owner Mode" : "Set Owner PIN"}
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                {account.hasOwnerPin
+                  ? "Enter your Owner PIN to edit stores, banners, promotions, or vouchers on this device."
+                  : "Protect privileged settings from staff using this logged-in device with a 4–8 digit PIN."}
+              </p>
+              {pinError && (
+                <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {pinError}
+                </div>
+              )}
+              <form onSubmit={handleOwnerPinSubmit} className="mt-4 space-y-3">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  pattern="\d{4,8}"
+                  required
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="4–8 digit PIN"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center text-lg tracking-widest outline-none focus:border-indigo-500"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowOwnerModal(false)}
+                    className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={pinBusy}
+                    className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    {pinBusy
+                      ? "..."
+                      : account.hasOwnerPin
+                        ? "Unlock"
+                        : "Save PIN"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -494,16 +638,30 @@ export default function MerchantPortalClient() {
               <div>
                 <h1 className="text-2xl font-black">Choose a Business / Store</h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  Select which store you want to issue coupons and points for.
+                  Select which store you want to issue vouchers and points for.
                 </p>
               </div>
-              <button
-                onClick={() => setShowNewStore((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-              >
-                <Plus className="h-4 w-4" />
-                Add Store
-              </button>
+              {ownerUnlocked ? (
+                <button
+                  onClick={() => setShowNewStore((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Store
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setPinInput("");
+                    setPinError(null);
+                    setShowOwnerModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  <Lock className="h-4 w-4" />
+                  Unlock to Add Store
+                </button>
+              )}
             </div>
 
             {showNewStore && (
@@ -565,7 +723,7 @@ export default function MerchantPortalClient() {
             )}
           </div>
         ) : (
-          /* Step 3: Give Coupons -> Generate & Show QR */
+          /* Step 3: Give Vouchers -> Generate & Show QR */
           <div>
             <button
               onClick={() => setSelectedStoreId(null)}
@@ -598,6 +756,7 @@ export default function MerchantPortalClient() {
                       Store page background banner
                     </p>
                   </div>
+                  {canManageStore ? (
                   <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-white">
                     <ImagePlus className="h-3.5 w-3.5" />
                     {uploadingKey === `store-banner:${selectedStore.id}`
@@ -621,6 +780,12 @@ export default function MerchantPortalClient() {
                       }}
                     />
                   </label>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-black/55 px-2.5 py-1.5 text-[11px] font-semibold text-white/90">
+                      <Lock className="h-3 w-3" />
+                      Owner only
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -629,7 +794,7 @@ export default function MerchantPortalClient() {
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h1 className="text-xl font-black">{selectedStore.name}</h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  Give coupons or points and show the generated QR code.
+                  Give vouchers or points and show the generated QR code.
                 </p>
                 <a
                   href={`/store/${selectedStore.slug}`}
@@ -822,7 +987,7 @@ export default function MerchantPortalClient() {
                       className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
                     >
                       <RefreshCw className="h-4 w-4" />
-                      Issue Another Coupon
+                      Issue Another Voucher
                     </button>
                   </>
                 ) : (
@@ -837,7 +1002,7 @@ export default function MerchantPortalClient() {
                     </p>
                     <img
                       src={generated.qrDataUrl}
-                      alt="Poinku Coupon QR Code"
+                      alt="Poinku Voucher QR Code"
                       className="mt-4 h-64 w-64 rounded-2xl border border-slate-200 p-2"
                     />
                     <p className="mt-3 text-xs text-slate-500">
@@ -898,6 +1063,7 @@ export default function MerchantPortalClient() {
                                   </p>
                                 )}
                               </div>
+                              {canManageStore ? (
                               <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
                                 <ImagePlus className="h-3.5 w-3.5" />
                                 {isUploading ? "Uploading..." : "Upload Banner"}
@@ -913,6 +1079,12 @@ export default function MerchantPortalClient() {
                                   }}
                                 />
                               </label>
+                              ) : (
+                                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400">
+                                  <Lock className="h-3 w-3" />
+                                  Owner
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -926,7 +1098,7 @@ export default function MerchantPortalClient() {
                     <div className="flex items-center gap-2">
                       <Ticket className="h-5 w-5 text-indigo-600" />
                       <h2 className="text-lg font-black text-slate-900">
-                        Vouchers &amp; Coupons
+                        Vouchers
                       </h2>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
@@ -958,6 +1130,7 @@ export default function MerchantPortalClient() {
                               <p className="mt-0.5 text-xs font-semibold text-indigo-600">
                                 {reward.pointsCost} pts/stamps
                               </p>
+                              {canManageStore ? (
                               <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
                                 <ImagePlus className="h-3.5 w-3.5" />
                                 {isUploading ? "Uploading..." : "Upload Image"}
@@ -973,6 +1146,12 @@ export default function MerchantPortalClient() {
                                   }}
                                 />
                               </label>
+                              ) : (
+                                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                                  <Lock className="h-3 w-3" />
+                                  Owner only
+                                </span>
+                              )}
                             </div>
                           </div>
                         );

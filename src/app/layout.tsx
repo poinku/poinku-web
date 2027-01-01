@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Poinku — Loyalty & QR Stamp Platform",
   description:
-    "Simple QR-based loyalty points and coupons for local businesses and customers.",
+    "Simple QR-based loyalty points and vouchers for local businesses and customers.",
 };
 
 export default function RootLayout({

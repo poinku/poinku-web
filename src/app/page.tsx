@@ -364,7 +364,7 @@ export default function HomePage() {
                   Stamps
                 </h3>
                 <p className="mt-2 text-sm text-slate-600">
-                  Tied directly to a specific voucher or coupon (for example,
+                  Tied directly to a specific voucher (for example,
                   &ldquo;Collect 5 coffee stamps → 1 Free Americano&rdquo;).
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
@@ -380,7 +380,7 @@ export default function HomePage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-                    <span>Unlocks its tied voucher/coupon automatically</span>
+                    <span>Unlocks its tied voucher automatically</span>
                   </li>
                 </ul>
               </div>
@@ -398,7 +398,7 @@ export default function HomePage() {
                 </div>
                 <p className="mt-2 text-sm text-slate-600">
                   Flexible loyalty currency customers collect over time and
-                  trade for any available Poin-redeemable voucher or coupon.
+                  trade for any available Poin-redeemable voucher.
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
                   <li className="flex items-start gap-2">
@@ -432,7 +432,7 @@ export default function HomePage() {
           <div className="mx-auto max-w-6xl px-6">
             <div className="text-center">
               <p className="text-xs font-bold uppercase tracking-wider text-emerald-600">
-                Flexible Vouchers &amp; Coupons
+                Flexible Vouchers
               </p>
               <h2 className="mt-2 text-3xl font-black tracking-tight text-[#1E1B4B]">
                 Two voucher types, flexible expiry rules
@@ -480,7 +480,7 @@ export default function HomePage() {
                 </h3>
               </div>
               <p className="mt-1 text-sm text-slate-600">
-                While <strong>Poin never expire</strong>, each voucher or coupon
+                While <strong>Poin never expire</strong>, each voucher
                 can optionally expire in either of two ways:
               </p>
 
@@ -522,7 +522,7 @@ export default function HomePage() {
       </main>
 
       <footer className="border-t border-slate-200 bg-slate-50 py-8 text-center text-sm text-slate-500">
-        Poinku © {new Date().getFullYear()} • Loyalty &amp; Coupon Platform
+        Poinku © {new Date().getFullYear()} • Loyalty &amp; Voucher Platform
       </footer>
     </div>
   );

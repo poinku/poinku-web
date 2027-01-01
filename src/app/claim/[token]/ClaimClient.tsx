@@ -85,7 +85,7 @@ export default function ClaimClient({ token }: { token: string }) {
 
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         {loading ? (
-          <p className="text-center text-sm text-slate-500">Loading coupon...</p>
+          <p className="text-center text-sm text-slate-500">Loading voucher...</p>
         ) : claimedBalance !== null && info ? (
           <div className="text-center">
             <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-500" />
@@ -110,7 +110,7 @@ export default function ClaimClient({ token }: { token: string }) {
         ) : info && info.status !== "PENDING" ? (
           <div className="text-center">
             <p className="text-lg font-bold text-slate-900">
-              This coupon is {info.status.toLowerCase()}
+              This voucher is {info.status.toLowerCase()}
             </p>
             <p className="mt-2 text-sm text-slate-500">
               Ask the cashier to generate a new Poinku QR code.

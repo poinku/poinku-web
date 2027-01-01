@@ -64,6 +64,8 @@ export interface MerchantAccount {
   email: string;
   name: string;
   phone: string | null;
+  avatarUrl?: string | null;
+  hasOwnerPin?: boolean;
   createdAt: string;
 }
 
