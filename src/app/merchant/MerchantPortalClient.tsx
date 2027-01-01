@@ -64,6 +64,22 @@ export default function MerchantPortalClient() {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
+  // Create Promotion form state
+  const [showNewPromo, setShowNewPromo] = useState(false);
+  const [promoType, setPromoType] = useState<"STAMP" | "POIN">("STAMP");
+  const [promoTitle, setPromoTitle] = useState("");
+  const [promoDesc, setPromoDesc] = useState("");
+  const [promoStart, setPromoStart] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [promoEnd, setPromoEnd] = useState(() =>
+    new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  );
+  const [promoVoucherTitle, setPromoVoucherTitle] = useState("");
+  const [promoVoucherCost, setPromoVoucherCost] = useState(5);
+  const [promoVoucherValidity, setPromoVoucherValidity] = useState(30);
+  const [creatingPromo, setCreatingPromo] = useState(false);
+
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
   const ownerUnlocked =
     Boolean(account) &&
@@ -258,6 +274,48 @@ export default function MerchantPortalClient() {
       setPinError("Could not reach Poinku API.");
     } finally {
       setPinBusy(false);
+    }
+  }
+
+  async function handleCreatePromotion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !selectedStore || !promoTitle.trim()) return;
+    setCreatingPromo(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/promotions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+        body: JSON.stringify({
+          merchantId: selectedStore.id,
+          promotionType: promoType,
+          title: promoTitle.trim(),
+          description: promoDesc.trim() || undefined,
+          startAt: `${promoStart}T00:00:00.000Z`,
+          endAt: `${promoEnd}T23:59:59.000Z`,
+          voucherTitle: promoVoucherTitle.trim() || undefined,
+          voucherCost: promoVoucherCost,
+          voucherValidityDays: promoVoucherValidity,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to create promotion.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+      setPromoTitle("");
+      setPromoDesc("");
+      setPromoVoucherTitle("");
+      setShowNewPromo(false);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setCreatingPromo(false);
     }
   }
 
@@ -1025,16 +1083,195 @@ export default function MerchantPortalClient() {
             </div>
 
             {/* Promotions & Vouchers with Image Upload */}
-            {((selectedStore.promotions?.length ?? 0) > 0 ||
-              (selectedStore.rewards?.length ?? 0) > 0) && (
-              <div className="mt-8 space-y-6">
-                {(selectedStore.promotions?.length ?? 0) > 0 && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mt-8 space-y-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
                     <h2 className="text-lg font-black text-slate-900">
                       Promotions
                     </h2>
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                      {selectedStore.promotions?.map((promo) => {
+                    <p className="text-xs text-slate-500">
+                      Create Poinku Stamp or Poinku Poin promotions for this store.
+                    </p>
+                  </div>
+                  {canManageStore ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPromo((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {showNewPromo ? "Cancel" : "New Promotion"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinInput("");
+                        setPinError(null);
+                        setShowOwnerModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      Unlock to Create Promotion
+                    </button>
+                  )}
+                </div>
+
+                {showNewPromo && canManageStore && (
+                  <form
+                    onSubmit={handleCreatePromotion}
+                    className="mt-5 space-y-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-5"
+                  >
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPromoType("STAMP");
+                          setPromoVoucherCost(5);
+                        }}
+                        className={`rounded-lg border px-3 py-2 text-xs font-bold ${
+                          promoType === "STAMP"
+                            ? "border-indigo-600 bg-white text-indigo-700 shadow-sm"
+                            : "border-slate-200 bg-transparent text-slate-600"
+                        }`}
+                      >
+                        Poinku Stamp Promotion
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPromoType("POIN");
+                          setPromoVoucherCost(25);
+                        }}
+                        className={`rounded-lg border px-3 py-2 text-xs font-bold ${
+                          promoType === "POIN"
+                            ? "border-orange-500 bg-white text-orange-700 shadow-sm"
+                            : "border-slate-200 bg-transparent text-slate-600"
+                        }`}
+                      >
+                        Poinku Poin Promotion
+                      </button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Promotion Title *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={promoTitle}
+                          onChange={(e) => setPromoTitle(e.target.value)}
+                          placeholder="e.g. Weekend Coffee Stamp"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Description (optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={promoDesc}
+                          onChange={(e) => setPromoDesc(e.target.value)}
+                          placeholder="Short promo summary"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Start Date
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          value={promoStart}
+                          onChange={(e) => setPromoStart(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          End Date
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          value={promoEnd}
+                          onChange={(e) => setPromoEnd(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="border-t border-indigo-100 pt-3">
+                      <p className="text-xs font-bold text-slate-700">
+                        Linked Voucher (optional)
+                      </p>
+                      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          value={promoVoucherTitle}
+                          onChange={(e) => setPromoVoucherTitle(e.target.value)}
+                          placeholder="e.g. Free Americano"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 sm:col-span-1"
+                        />
+                        <div>
+                          <input
+                            type="number"
+                            min={1}
+                            value={promoVoucherCost}
+                            onChange={(e) =>
+                              setPromoVoucherCost(Math.max(1, Number(e.target.value) || 1))
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                          />
+                          <span className="mt-0.5 block text-[10px] text-slate-500">
+                            {promoType === "STAMP" ? "Stamps needed" : "Poin needed"}
+                          </span>
+                        </div>
+                        <div>
+                          <input
+                            type="number"
+                            min={0}
+                            value={promoVoucherValidity}
+                            onChange={(e) =>
+                              setPromoVoucherValidity(
+                                Math.max(0, Number(e.target.value) || 0)
+                              )
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                          />
+                          <span className="mt-0.5 block text-[10px] text-slate-500">
+                            Valid days after issue (0 = no expiry)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={creatingPromo}
+                      className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      {creatingPromo ? "Creating..." : "Create Promotion"}
+                    </button>
+                  </form>
+                )}
+
+                {(selectedStore.promotions?.length ?? 0) === 0 ? (
+                  <p className="mt-4 text-xs text-slate-400">
+                    No promotions yet. Click &ldquo;New Promotion&rdquo; to create your first one.
+                  </p>
+                ) : (
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    {selectedStore.promotions?.map((promo) => {
                         const isUploading = uploadingKey === `promotion:${promo.id}`;
                         return (
                           <div
@@ -1088,12 +1325,12 @@ export default function MerchantPortalClient() {
                             </div>
                           </div>
                         );
-                      })}
-                    </div>
+                    })}
                   </div>
                 )}
+              </div>
 
-                {(selectedStore.rewards?.length ?? 0) > 0 && (
+              {(selectedStore.rewards?.length ?? 0) > 0 && (
                   <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <div className="flex items-center gap-2">
                       <Ticket className="h-5 w-5 text-indigo-600" />
@@ -1159,8 +1396,7 @@ export default function MerchantPortalClient() {
                     </div>
                   </div>
                 )}
-              </div>
-            )}
+            </div>
           </div>
         )}
       </main>
