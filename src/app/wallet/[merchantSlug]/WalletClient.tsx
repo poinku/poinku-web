@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api";
 import PoinkuLogo from "@/components/PoinkuLogo";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 
 const CUSTOMER_TOKEN_KEY = "poinku_customer_token";
 
@@ -183,6 +184,35 @@ export default function WalletClient({
         setSessionToken(data.token);
       }
       setOverview(data.overview ?? null);
+      setCode("");
+      setSimulatedCode(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleCredential(idToken: string) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/customer/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Google sign-in failed.");
+        return;
+      }
+      if (data.token) {
+        window.localStorage.setItem(CUSTOMER_TOKEN_KEY, data.token);
+        setSessionToken(data.token);
+      }
+      setOverview(data.overview ?? null);
+      setOtpSent(false);
       setCode("");
       setSimulatedCode(null);
     } catch {
@@ -488,6 +518,18 @@ export default function WalletClient({
                     </button>
                   </form>
                 )}
+
+                <div className="my-5 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-slate-200" />
+                  <span className="text-xs font-medium text-slate-400">or</span>
+                  <div className="h-px flex-1 bg-slate-200" />
+                </div>
+
+                <GoogleSignInButton
+                  mode="login"
+                  onCredential={handleGoogleCredential}
+                  onError={(msg) => setError(msg)}
+                />
               </div>
             ) : (
               allBatches.length > 0 && (
