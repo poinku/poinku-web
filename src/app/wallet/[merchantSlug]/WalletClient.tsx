@@ -21,7 +21,15 @@ interface RewardItem {
   id: string;
   title: string;
   description: string | null;
+  imageUrl: string | null;
   pointsCost: number;
+}
+
+interface PromotionItem {
+  id: string;
+  title: string;
+  description: string | null;
+  bannerUrl: string | null;
 }
 
 interface MerchantInfo {
@@ -30,6 +38,7 @@ interface MerchantInfo {
   slug: string;
   description: string | null;
   primaryColor: string;
+  promotions?: PromotionItem[];
   rewards: RewardItem[];
 }
 
@@ -333,7 +342,15 @@ export default function WalletClient({
         ) : (
           <div className="space-y-5">
             {/* Store Header */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              {merchant.promotions?.[0]?.bannerUrl && (
+                <img
+                  src={merchant.promotions[0].bannerUrl}
+                  alt={merchant.promotions[0].title}
+                  className="h-40 w-full object-cover"
+                />
+              )}
+              <div className="p-6">
               <div className="flex items-center gap-4">
                 <div
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-sm font-black text-white"
@@ -376,6 +393,7 @@ export default function WalletClient({
                   </p>
                 </div>
               )}
+              </div>
             </div>
 
             {error && (
@@ -578,20 +596,29 @@ export default function WalletClient({
                     return (
                       <div
                         key={reward.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5"
                       >
-                        <div>
-                          <p className="text-sm font-bold text-slate-900">
-                            {reward.title}
-                          </p>
-                          {reward.description && (
-                            <p className="mt-0.5 text-xs text-slate-500">
-                              {reward.description}
-                            </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          {reward.imageUrl && (
+                            <img
+                              src={reward.imageUrl}
+                              alt={reward.title}
+                              className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                            />
                           )}
-                          <p className="mt-1 text-xs font-semibold text-indigo-600">
-                            {reward.pointsCost} pts
-                          </p>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900">
+                              {reward.title}
+                            </p>
+                            {reward.description && (
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {reward.description}
+                              </p>
+                            )}
+                            <p className="mt-1 text-xs font-semibold text-indigo-600">
+                              {reward.pointsCost} pts
+                            </p>
+                          </div>
                         </div>
                         {overview && (
                           <button

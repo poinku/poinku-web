@@ -118,48 +118,64 @@ export default function HomePage() {
               <div className="grid gap-5 md:grid-cols-3">
                 {/* Step 1 */}
                 <div className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                  <div className="mb-4 flex h-36 flex-col justify-center rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="mb-4 flex min-h-40 flex-col justify-center rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                      Select Reward Type
+                      1. Select Reward Type
                     </div>
-                    <div className="mt-2.5 grid grid-cols-2 gap-2">
-                      <div className="flex items-center gap-1.5 rounded-lg border-2 border-indigo-600 bg-indigo-50 px-2.5 py-2 text-xs font-bold text-indigo-700">
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      <div className="flex items-center gap-1.5 rounded-lg border-2 border-indigo-600 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700">
                         <Stamp className="h-3.5 w-3.5 shrink-0" />
                         Stamp
                       </div>
-                      <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-600">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600">
                         <Coins className="h-3.5 w-3.5 shrink-0 text-[#F97316]" />
                         Poin
                       </div>
                     </div>
-                    <div className="mt-2.5 flex items-center gap-1.5">
-                      {[1, 2, 3, 5].map((n) => (
-                        <span
-                          key={n}
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                            n === 1
-                              ? "bg-[#1E1B4B] text-white"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          +{n}
-                        </span>
-                      ))}
+                    <div className="mt-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                      2. Stamp for Voucher
+                    </div>
+                    <div className="mt-1 flex items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] font-semibold text-[#1E1B4B]">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Ticket className="h-3 w-3 shrink-0 text-indigo-600" />
+                        Free Americano
+                      </span>
+                      <span className="text-[10px] text-indigo-600">▾</span>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        3. Amount
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 5].map((n) => (
+                          <span
+                            key={n}
+                            className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
+                              n === 1
+                                ? "bg-[#1E1B4B] text-white"
+                                : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            +{n}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   </div>
                   <div className="text-xs font-bold text-indigo-600">STEP 1</div>
                   <h4 className="mt-1 text-base font-bold text-slate-900">
-                    Pick Store &amp; Choose Reward
+                    Pick Reward, Voucher &amp; Amount
                   </h4>
                   <p className="mt-1 text-sm text-slate-600">
-                    Select your business, choose <strong>Stamps</strong> or{" "}
-                    <strong>Poin</strong>, and set how many to award.
+                    Choose <strong>Stamps</strong> or <strong>Poin</strong>. For
+                    stamps, select which voucher it counts toward first—then set
+                    the amount.
                   </p>
                 </div>
 
                 {/* Step 2 */}
                 <div className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                  <div className="mb-4 flex h-36 flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="mb-4 flex min-h-40 flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className="rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/60 p-3">
                       <QrCode className="h-14 w-14 text-[#1E1B4B]" />
                     </div>
@@ -179,7 +195,7 @@ export default function HomePage() {
 
                 {/* Step 3 */}
                 <div className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                  <div className="mb-4 flex h-36 flex-col items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
+                  <div className="mb-4 flex min-h-40 flex-col items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
                     <CheckCircle2 className="h-12 w-12 text-emerald-500" />
                     <span className="mt-2 text-sm font-black text-emerald-800">
                       Reward Claimed!

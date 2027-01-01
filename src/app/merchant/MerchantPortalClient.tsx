@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
+  ImagePlus,
   LogOut,
   Plus,
   QrCode,
   RefreshCw,
   Store,
+  Ticket,
 } from "lucide-react";
 import {
   API_BASE_URL,
@@ -49,6 +51,7 @@ export default function MerchantPortalClient() {
   const [generated, setGenerated] = useState<GeneratedToken | null>(null);
   const [claimStatus, setClaimStatus] = useState<string>("PENDING");
   const [claimedBy, setClaimedBy] = useState<string | null>(null);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
 
@@ -219,6 +222,60 @@ export default function MerchantPortalClient() {
     setSelectedStoreId(data.store.id);
     setNewStoreName("");
     setShowNewStore(false);
+  }
+
+  async function handleImageUpload(
+    kind: "reward" | "promotion",
+    targetId: string,
+    file: File
+  ) {
+    if (!token) return;
+    const key = `${kind}:${targetId}`;
+    setUploadingKey(key);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploadRes = await fetch(`${API_BASE_URL}/api/merchant/upload`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok || !uploadData.url) {
+        setError(uploadData.error || "Image upload failed.");
+        return;
+      }
+
+      const patchUrl =
+        kind === "reward"
+          ? `${API_BASE_URL}/api/merchant/rewards/${targetId}`
+          : `${API_BASE_URL}/api/merchant/promotions/${targetId}`;
+      const patchBody =
+        kind === "reward"
+          ? { imageUrl: uploadData.url }
+          : { bannerUrl: uploadData.url };
+
+      const patchRes = await fetch(patchUrl, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(patchBody),
+      });
+      const patchData = await patchRes.json();
+      if (!patchRes.ok) {
+        setError(patchData.error || "Failed to save image URL.");
+        return;
+      }
+
+      await loadProfile(token);
+    } catch {
+      setError("Could not upload image.");
+    } finally {
+      setUploadingKey(null);
+    }
   }
 
   async function handleGenerateQr(e: React.FormEvent) {
@@ -649,6 +706,130 @@ export default function MerchantPortalClient() {
                 )}
               </div>
             </div>
+
+            {/* Promotions & Vouchers with Image Upload */}
+            {((selectedStore.promotions?.length ?? 0) > 0 ||
+              (selectedStore.rewards?.length ?? 0) > 0) && (
+              <div className="mt-8 space-y-6">
+                {(selectedStore.promotions?.length ?? 0) > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <h2 className="text-lg font-black text-slate-900">
+                      Promotions
+                    </h2>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      {selectedStore.promotions?.map((promo) => {
+                        const isUploading = uploadingKey === `promotion:${promo.id}`;
+                        return (
+                          <div
+                            key={promo.id}
+                            className="overflow-hidden rounded-xl border border-slate-200"
+                          >
+                            {promo.bannerUrl ? (
+                              <img
+                                src={promo.bannerUrl}
+                                alt={promo.title}
+                                className="h-36 w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-36 items-center justify-center bg-slate-100 text-xs text-slate-400">
+                                No banner image
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-3 p-4">
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-bold text-slate-900">
+                                  {promo.title}
+                                </p>
+                                {promo.description && (
+                                  <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
+                                    {promo.description}
+                                  </p>
+                                )}
+                              </div>
+                              <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                <ImagePlus className="h-3.5 w-3.5" />
+                                {isUploading ? "Uploading..." : "Upload Banner"}
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  className="hidden"
+                                  disabled={isUploading}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) void handleImageUpload("promotion", promo.id, file);
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {(selectedStore.rewards?.length ?? 0) > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <Ticket className="h-5 w-5 text-indigo-600" />
+                      <h2 className="text-lg font-black text-slate-900">
+                        Vouchers &amp; Coupons
+                      </h2>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Upload JPG, PNG, or WebP images (max 3MB) for each voucher.
+                    </p>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      {selectedStore.rewards?.map((reward) => {
+                        const isUploading = uploadingKey === `reward:${reward.id}`;
+                        return (
+                          <div
+                            key={reward.id}
+                            className="flex items-center gap-4 rounded-xl border border-slate-200 p-4"
+                          >
+                            {reward.imageUrl ? (
+                              <img
+                                src={reward.imageUrl}
+                                alt={reward.title}
+                                className="h-20 w-20 shrink-0 rounded-xl object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[10px] font-medium text-slate-400">
+                                No image
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-bold text-slate-900">
+                                {reward.title}
+                              </p>
+                              <p className="mt-0.5 text-xs font-semibold text-indigo-600">
+                                {reward.pointsCost} pts/stamps
+                              </p>
+                              <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                <ImagePlus className="h-3.5 w-3.5" />
+                                {isUploading ? "Uploading..." : "Upload Image"}
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  className="hidden"
+                                  disabled={isUploading}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) void handleImageUpload("reward", reward.id, file);
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </main>

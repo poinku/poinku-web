@@ -15,6 +15,26 @@ export interface PointSystemSummary {
   pointValidityDays: number;
 }
 
+export interface PromotionSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  bannerUrl: string | null;
+  startAt: string;
+  endAt: string;
+}
+
+export interface RewardSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  imageUrl: string | null;
+  pointsCost: number;
+  pointSystemId: string | null;
+  voucherValidityDays: number;
+  endAt: string;
+}
+
 export interface MerchantStore {
   role: string;
   id: string;
@@ -28,6 +48,8 @@ export interface MerchantStore {
   email: string | null;
   qrExpiryMinutes: number;
   pointSystems: PointSystemSummary[];
+  promotions?: PromotionSummary[];
+  rewards?: RewardSummary[];
   counts: {
     rewards: number;
     wallets: number;
