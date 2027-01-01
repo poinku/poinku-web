@@ -42,7 +42,9 @@ export default function GoogleSignInButton({
 }: GoogleSignInButtonProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const callbackRef = useRef(onCredential);
+  const onErrorRef = useRef(onError);
   callbackRef.current = onCredential;
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID || !containerRef.current) return;
@@ -59,7 +61,7 @@ export default function GoogleSignInButton({
           if (res.credential) {
             callbackRef.current(res.credential);
           } else {
-            onError?.("Google did not return an ID token.");
+            onErrorRef.current?.("Google did not return an ID token.");
           }
         },
       });
@@ -90,9 +92,9 @@ export default function GoogleSignInButton({
     script.async = true;
     script.defer = true;
     script.onload = initButton;
-    script.onerror = () => onError?.("Could not load Google Sign-In script.");
+    script.onerror = () => onErrorRef.current?.("Could not load Google Sign-In script.");
     document.head.appendChild(script);
-  }, [mode, onError]);
+  }, [mode]);
 
   if (!GOOGLE_CLIENT_ID) {
     return (
