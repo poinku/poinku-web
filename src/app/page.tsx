@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import PoinkuLogo from "@/components/PoinkuLogo";
+import PricingSection from "@/components/PricingSection";
 
 export default function HomePage() {
   return (
@@ -45,6 +46,12 @@ export default function HomePage() {
               className="hidden text-sm font-medium text-slate-600 hover:text-slate-900 md:inline"
             >
               Vouchers
+            </a>
+            <a
+              href="#pricing"
+              className="hidden text-sm font-medium text-slate-600 hover:text-slate-900 sm:inline"
+            >
+              Pricing
             </a>
             <Link
               href="/wallet"
@@ -519,6 +526,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* Pricing & Feature Matrix */}
+        <PricingSection />
       </main>
 
       <footer className="border-t border-slate-200 bg-slate-50 py-8 text-center text-sm text-slate-500">
