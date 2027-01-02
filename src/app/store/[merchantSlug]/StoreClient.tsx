@@ -14,6 +14,10 @@ import {
 import { API_BASE_URL } from "@/lib/api";
 import PoinkuLogo from "@/components/PoinkuLogo";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
+import CustomerVouchersSection, {
+  formatVoucherExpiry,
+  type RedeemedVoucherTransaction,
+} from "@/components/CustomerVouchersSection";
 
 const CUSTOMER_TOKEN_KEY = "poinku_customer_token";
 
@@ -73,6 +77,7 @@ interface CustomerOverview {
   };
   phoneLinks: Array<{ id: string; phone: string }>;
   wallets: CustomerWalletRow[];
+  transactions?: RedeemedVoucherTransaction[];
 }
 
 export default function StoreClient({
@@ -260,8 +265,9 @@ export default function StoreClient({
         setError(data.error || "Could not redeem reward.");
         return;
       }
+      const expiryText = formatVoucherExpiry(data.redemption?.expiresAt ?? null);
       setRedeemSuccess(
-        `Redeemed "${reward.title}"! Voucher code: ${data.redemption?.voucherCode ?? ""}`
+        `Redeemed "${reward.title}"! Voucher code: ${data.redemption?.voucherCode ?? ""} (${expiryText})`
       );
       if (sessionToken) {
         await loadCustomerOverview(sessionToken);
@@ -298,6 +304,8 @@ export default function StoreClient({
     (a, b) => b.totalPoints - a.totalPoints
   )[0];
   const allBatches = merchantWallets.flatMap((w) => w.activeBatches ?? []);
+  const storeTransactions =
+    overview?.transactions?.filter((t) => t.merchant.slug === merchantSlug) ?? [];
   const identityLabel =
     overview?.account.email || overview?.phoneLinks[0]?.phone || "Member";
 
@@ -613,6 +621,14 @@ export default function StoreClient({
                   </div>
                 </div>
               )
+            )}
+
+            {/* My Vouchers */}
+            {overview && (
+              <CustomerVouchersSection
+                transactions={storeTransactions}
+                title="My Vouchers"
+              />
             )}
 
             {/* Available Rewards */}

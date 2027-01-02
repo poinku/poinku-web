@@ -14,6 +14,9 @@ import {
 import { API_BASE_URL } from "@/lib/api";
 import PoinkuLogo from "@/components/PoinkuLogo";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
+import CustomerVouchersSection, {
+  type RedeemedVoucherTransaction,
+} from "@/components/CustomerVouchersSection";
 
 const CUSTOMER_TOKEN_KEY = "poinku_customer_token";
 
@@ -41,6 +44,7 @@ interface CustomerOverview {
     merchantsCount: number;
   };
   wallets: CustomerWalletRow[];
+  transactions?: RedeemedVoucherTransaction[];
 }
 
 export default function WalletClient() {
@@ -344,6 +348,12 @@ export default function WalletClient() {
                 <span className="font-semibold">{identityLabel}</span>
               </p>
             </div>
+
+            <CustomerVouchersSection
+              transactions={overview.transactions ?? []}
+              showMerchant
+              title="My Vouchers"
+            />
 
             {overview.wallets.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
