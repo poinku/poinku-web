@@ -23,6 +23,7 @@ export interface PromotionSummary {
   bannerUrl: string | null;
   startAt: string;
   endAt: string;
+  isActive?: boolean;
 }
 
 export interface RewardSummary {

@@ -7,12 +7,14 @@ import {
   ImagePlus,
   Lock,
   LogOut,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
   ShieldCheck,
   Store,
   Ticket,
+  Trash2,
   Unlock,
 } from "lucide-react";
 import {
@@ -79,6 +81,14 @@ export default function MerchantPortalClient() {
   const [promoVoucherCost, setPromoVoucherCost] = useState(5);
   const [promoVoucherValidity, setPromoVoucherValidity] = useState(30);
   const [creatingPromo, setCreatingPromo] = useState(false);
+
+  // Edit Promotion state
+  const [editingPromoId, setEditingPromoId] = useState<string | null>(null);
+  const [editPromoTitle, setEditPromoTitle] = useState("");
+  const [editPromoDesc, setEditPromoDesc] = useState("");
+  const [editPromoStart, setEditPromoStart] = useState("");
+  const [editPromoEnd, setEditPromoEnd] = useState("");
+  const [savingPromoId, setSavingPromoId] = useState<string | null>(null);
 
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
   const ownerUnlocked =
@@ -316,6 +326,111 @@ export default function MerchantPortalClient() {
       setError("Could not reach Poinku API.");
     } finally {
       setCreatingPromo(false);
+    }
+  }
+
+  function startEditPromotion(promo: {
+    id: string;
+    title: string;
+    description: string | null;
+    startAt: string;
+    endAt: string;
+  }) {
+    setEditingPromoId(promo.id);
+    setEditPromoTitle(promo.title);
+    setEditPromoDesc(promo.description ?? "");
+    setEditPromoStart(promo.startAt.slice(0, 10));
+    setEditPromoEnd(promo.endAt.slice(0, 10));
+    setError(null);
+  }
+
+  async function handleSavePromotion(e: React.FormEvent, promoId: string) {
+    e.preventDefault();
+    if (!token || !editPromoTitle.trim()) return;
+    setSavingPromoId(promoId);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/promotions/${promoId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+        body: JSON.stringify({
+          title: editPromoTitle.trim(),
+          description: editPromoDesc.trim() || null,
+          startAt: `${editPromoStart}T00:00:00.000Z`,
+          endAt: `${editPromoEnd}T23:59:59.000Z`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update promotion.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+      setEditingPromoId(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSavingPromoId(null);
+    }
+  }
+
+  async function handleTogglePromotion(promoId: string, nextActive: boolean) {
+    if (!token) return;
+    setSavingPromoId(promoId);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/promotions/${promoId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update promotion status.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSavingPromoId(null);
+    }
+  }
+
+  async function handleDeletePromotion(promoId: string, title: string) {
+    if (!token) return;
+    if (!window.confirm(`Delete promotion "${title}"? This cannot be undone.`)) {
+      return;
+    }
+    setSavingPromoId(promoId);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/promotions/${promoId}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to delete promotion.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+      if (editingPromoId === promoId) setEditingPromoId(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSavingPromoId(null);
     }
   }
 
@@ -1272,59 +1387,174 @@ export default function MerchantPortalClient() {
                 ) : (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     {selectedStore.promotions?.map((promo) => {
-                        const isUploading = uploadingKey === `promotion:${promo.id}`;
-                        return (
-                          <div
-                            key={promo.id}
-                            className="overflow-hidden rounded-xl border border-slate-200"
-                          >
-                            {promo.bannerUrl ? (
-                              <img
-                                src={promo.bannerUrl}
-                                alt={promo.title}
-                                className="h-36 w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-36 items-center justify-center bg-slate-100 text-xs text-slate-400">
-                                No banner image
-                              </div>
-                            )}
-                            <div className="flex items-center justify-between gap-3 p-4">
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-bold text-slate-900">
-                                  {promo.title}
-                                </p>
-                                {promo.description && (
-                                  <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
-                                    {promo.description}
-                                  </p>
-                                )}
-                              </div>
-                              {canManageStore ? (
-                              <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                                <ImagePlus className="h-3.5 w-3.5" />
-                                {isUploading ? "Uploading..." : "Upload Banner"}
-                                <input
-                                  type="file"
-                                  accept="image/jpeg,image/png,image/webp"
-                                  className="hidden"
-                                  disabled={isUploading}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) void handleImageUpload("promotion", promo.id, file);
-                                    e.target.value = "";
-                                  }}
-                                />
-                              </label>
-                              ) : (
-                                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400">
-                                  <Lock className="h-3 w-3" />
-                                  Owner
-                                </span>
-                              )}
+                      const isUploading = uploadingKey === `promotion:${promo.id}`;
+                      const isEditing = editingPromoId === promo.id;
+                      const isSaving = savingPromoId === promo.id;
+                      const isActive = promo.isActive !== false;
+                      return (
+                        <div
+                          key={promo.id}
+                          className="overflow-hidden rounded-xl border border-slate-200"
+                        >
+                          {promo.bannerUrl ? (
+                            <img
+                              src={promo.bannerUrl}
+                              alt={promo.title}
+                              className="h-36 w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-36 items-center justify-center bg-slate-100 text-xs text-slate-400">
+                              No banner image
                             </div>
+                          )}
+
+                          <div className="space-y-3 p-4">
+                            {isEditing && canManageStore ? (
+                              <form
+                                onSubmit={(e) => handleSavePromotion(e, promo.id)}
+                                className="space-y-2.5"
+                              >
+                                <input
+                                  type="text"
+                                  required
+                                  value={editPromoTitle}
+                                  onChange={(e) => setEditPromoTitle(e.target.value)}
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
+                                  placeholder="Promotion title"
+                                />
+                                <input
+                                  type="text"
+                                  value={editPromoDesc}
+                                  onChange={(e) => setEditPromoDesc(e.target.value)}
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+                                  placeholder="Description (optional)"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <input
+                                    type="date"
+                                    required
+                                    value={editPromoStart}
+                                    onChange={(e) => setEditPromoStart(e.target.value)}
+                                    className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-indigo-500"
+                                  />
+                                  <input
+                                    type="date"
+                                    required
+                                    value={editPromoEnd}
+                                    onChange={(e) => setEditPromoEnd(e.target.value)}
+                                    className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-indigo-500"
+                                  />
+                                </div>
+                                <div className="flex gap-2 pt-1">
+                                  <button
+                                    type="submit"
+                                    disabled={isSaving}
+                                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                  >
+                                    {isSaving ? "Saving..." : "Save Changes"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingPromoId(null)}
+                                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <p className="truncate text-sm font-bold text-slate-900">
+                                        {promo.title}
+                                      </p>
+                                      <span
+                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                          isActive
+                                            ? "bg-emerald-50 text-emerald-700"
+                                            : "bg-slate-100 text-slate-500"
+                                        }`}
+                                      >
+                                        {isActive ? "Active" : "Paused"}
+                                      </span>
+                                    </div>
+                                    {promo.description && (
+                                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
+                                        {promo.description}
+                                      </p>
+                                    )}
+                                    <p className="mt-1 text-[11px] text-slate-400">
+                                      {promo.startAt.slice(0, 10)} → {promo.endAt.slice(0, 10)}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {canManageStore ? (
+                                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() => startEditPromotion(promo)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() =>
+                                        handleTogglePromotion(promo.id, !isActive)
+                                      }
+                                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                    >
+                                      {isActive ? "Pause" : "Activate"}
+                                    </button>
+                                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                      <ImagePlus className="h-3 w-3" />
+                                      {isUploading ? "Uploading..." : "Banner"}
+                                      <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        className="hidden"
+                                        disabled={isUploading}
+                                        onChange={(e) => {
+                                          const file = e.target.files?.[0];
+                                          if (file)
+                                            void handleImageUpload(
+                                              "promotion",
+                                              promo.id,
+                                              file
+                                            );
+                                          e.target.value = "";
+                                        }}
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() =>
+                                        handleDeletePromotion(promo.id, promo.title)
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                      Delete
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                                    <Lock className="h-3 w-3" />
+                                    Owner only to edit
+                                  </span>
+                                )}
+                              </>
+                            )}
                           </div>
-                        );
+                        </div>
+                      );
                     })}
                   </div>
                 )}
