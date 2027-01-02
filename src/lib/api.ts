@@ -16,6 +16,11 @@ export interface PointSystemSummary {
   pointValidityDays: number;
 }
 
+export type VoucherValidityType =
+  | "PROMOTION_PERIOD"
+  | "DAYS_AFTER_AWARD"
+  | "FIXED_DATE";
+
 export interface PromotionSummary {
   id: string;
   title: string;
@@ -24,6 +29,9 @@ export interface PromotionSummary {
   currency?: "STAMP" | "POIN";
   startAt: string;
   endAt: string;
+  voucherValidityType?: VoucherValidityType;
+  voucherValidityDays?: number;
+  voucherExpiresAt?: string | null;
   isActive?: boolean;
   rewards?: RewardSummary[];
 }

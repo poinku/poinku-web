@@ -22,6 +22,7 @@ import {
   type GeneratedToken,
   type MerchantAccount,
   type MerchantStore,
+  type VoucherValidityType,
 } from "@/lib/api";
 import PoinkuLogo from "@/components/PoinkuLogo";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
@@ -79,7 +80,12 @@ export default function MerchantPortalClient() {
   );
   const [promoVoucherTitle, setPromoVoucherTitle] = useState("");
   const [promoVoucherCost, setPromoVoucherCost] = useState(5);
+  const [promoValidityType, setPromoValidityType] =
+    useState<VoucherValidityType>("DAYS_AFTER_AWARD");
   const [promoVoucherValidity, setPromoVoucherValidity] = useState(30);
+  const [promoVoucherExpiresAt, setPromoVoucherExpiresAt] = useState(() =>
+    new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  );
   const [creatingPromo, setCreatingPromo] = useState(false);
 
   // Edit Promotion state
@@ -88,17 +94,19 @@ export default function MerchantPortalClient() {
   const [editPromoDesc, setEditPromoDesc] = useState("");
   const [editPromoStart, setEditPromoStart] = useState("");
   const [editPromoEnd, setEditPromoEnd] = useState("");
+  const [editPromoValidityType, setEditPromoValidityType] =
+    useState<VoucherValidityType>("DAYS_AFTER_AWARD");
+  const [editPromoValidity, setEditPromoValidity] = useState(30);
+  const [editPromoExpiresAt, setEditPromoExpiresAt] = useState("");
   const [savingPromoId, setSavingPromoId] = useState<string | null>(null);
 
-  // Per-promotion Voucher add/edit state
+  // Per-promotion Voucher add/edit state (validity days inherited from promotion)
   const [addingVoucherPromoId, setAddingVoucherPromoId] = useState<string | null>(null);
   const [newVoucherTitle, setNewVoucherTitle] = useState("");
   const [newVoucherCost, setNewVoucherCost] = useState(5);
-  const [newVoucherValidity, setNewVoucherValidity] = useState(30);
   const [editingVoucherId, setEditingVoucherId] = useState<string | null>(null);
   const [editVoucherTitle, setEditVoucherTitle] = useState("");
   const [editVoucherCost, setEditVoucherCost] = useState(5);
-  const [editVoucherValidity, setEditVoucherValidity] = useState(30);
   const [savingVoucherId, setSavingVoucherId] = useState<string | null>(null);
 
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
@@ -320,7 +328,12 @@ export default function MerchantPortalClient() {
           endAt: `${promoEnd}T23:59:59.000Z`,
           voucherTitle: promoVoucherTitle.trim() || undefined,
           voucherCost: promoVoucherCost,
+          voucherValidityType: promoValidityType,
           voucherValidityDays: promoVoucherValidity,
+          voucherExpiresAt:
+            promoValidityType === "FIXED_DATE" && promoVoucherExpiresAt
+              ? `${promoVoucherExpiresAt}T23:59:59.000Z`
+              : null,
         }),
       });
       const data = await res.json();
@@ -346,12 +359,22 @@ export default function MerchantPortalClient() {
     description: string | null;
     startAt: string;
     endAt: string;
+    voucherValidityType?: VoucherValidityType;
+    voucherValidityDays?: number;
+    voucherExpiresAt?: string | null;
   }) {
     setEditingPromoId(promo.id);
     setEditPromoTitle(promo.title);
     setEditPromoDesc(promo.description ?? "");
     setEditPromoStart(promo.startAt.slice(0, 10));
     setEditPromoEnd(promo.endAt.slice(0, 10));
+    setEditPromoValidityType(promo.voucherValidityType ?? "DAYS_AFTER_AWARD");
+    setEditPromoValidity(promo.voucherValidityDays ?? 30);
+    setEditPromoExpiresAt(
+      promo.voucherExpiresAt
+        ? promo.voucherExpiresAt.slice(0, 10)
+        : promo.endAt.slice(0, 10)
+    );
     setError(null);
   }
 
@@ -373,6 +396,12 @@ export default function MerchantPortalClient() {
           description: editPromoDesc.trim() || null,
           startAt: `${editPromoStart}T00:00:00.000Z`,
           endAt: `${editPromoEnd}T23:59:59.000Z`,
+          voucherValidityType: editPromoValidityType,
+          voucherValidityDays: editPromoValidity,
+          voucherExpiresAt:
+            editPromoValidityType === "FIXED_DATE" && editPromoExpiresAt
+              ? `${editPromoExpiresAt}T23:59:59.000Z`
+              : null,
         }),
       });
       const data = await res.json();
@@ -465,7 +494,6 @@ export default function MerchantPortalClient() {
           promotionId,
           title: newVoucherTitle.trim(),
           pointsCost: newVoucherCost,
-          voucherValidityDays: newVoucherValidity,
         }),
       });
       const data = await res.json();
@@ -499,7 +527,6 @@ export default function MerchantPortalClient() {
         body: JSON.stringify({
           title: editVoucherTitle.trim(),
           pointsCost: editVoucherCost,
-          voucherValidityDays: editVoucherValidity,
         }),
       });
       const data = await res.json();
@@ -1442,17 +1469,75 @@ export default function MerchantPortalClient() {
                       </div>
                     </div>
 
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Voucher Validity
+                        </label>
+                        <select
+                          value={promoValidityType}
+                          onChange={(e) =>
+                            setPromoValidityType(e.target.value as VoucherValidityType)
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                        >
+                          <option value="PROMOTION_PERIOD">
+                            During promotion period
+                          </option>
+                          <option value="DAYS_AFTER_AWARD">
+                            Days after voucher is awarded
+                          </option>
+                          <option value="FIXED_DATE">Until a specific date</option>
+                        </select>
+                      </div>
+                      {promoValidityType === "DAYS_AFTER_AWARD" && (
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Days After Award
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={promoVoucherValidity}
+                            onChange={(e) =>
+                              setPromoVoucherValidity(
+                                Math.max(0, Number(e.target.value) || 0)
+                              )
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                          />
+                          <span className="mt-0.5 block text-[10px] text-slate-500">
+                            0 = no expiry
+                          </span>
+                        </div>
+                      )}
+                      {promoValidityType === "FIXED_DATE" && (
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Voucher Expiry Date
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={promoVoucherExpiresAt}
+                            onChange={(e) => setPromoVoucherExpiresAt(e.target.value)}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     <div className="border-t border-indigo-100 pt-3">
                       <p className="text-xs font-bold text-slate-700">
-                        Linked Voucher (optional)
+                        Initial Voucher (optional)
                       </p>
-                      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
                         <input
                           type="text"
                           value={promoVoucherTitle}
                           onChange={(e) => setPromoVoucherTitle(e.target.value)}
                           placeholder="e.g. Free Americano"
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 sm:col-span-1"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
                         />
                         <div>
                           <input
@@ -1466,22 +1551,6 @@ export default function MerchantPortalClient() {
                           />
                           <span className="mt-0.5 block text-[10px] text-slate-500">
                             {promoType === "STAMP" ? "Stamps needed" : "Poin needed"}
-                          </span>
-                        </div>
-                        <div>
-                          <input
-                            type="number"
-                            min={0}
-                            value={promoVoucherValidity}
-                            onChange={(e) =>
-                              setPromoVoucherValidity(
-                                Math.max(0, Number(e.target.value) || 0)
-                              )
-                            }
-                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                          />
-                          <span className="mt-0.5 block text-[10px] text-slate-500">
-                            Valid days after issue (0 = no expiry)
                           </span>
                         </div>
                       </div>
@@ -1576,6 +1645,50 @@ export default function MerchantPortalClient() {
                                     className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-indigo-500"
                                   />
                                 </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <select
+                                    value={editPromoValidityType}
+                                    onChange={(e) =>
+                                      setEditPromoValidityType(
+                                        e.target.value as VoucherValidityType
+                                      )
+                                    }
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
+                                  >
+                                    <option value="PROMOTION_PERIOD">
+                                      Promotion period
+                                    </option>
+                                    <option value="DAYS_AFTER_AWARD">
+                                      Days after award
+                                    </option>
+                                    <option value="FIXED_DATE">Fixed date</option>
+                                  </select>
+                                  {editPromoValidityType === "DAYS_AFTER_AWARD" && (
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={editPromoValidity}
+                                      onChange={(e) =>
+                                        setEditPromoValidity(
+                                          Math.max(0, Number(e.target.value) || 0)
+                                        )
+                                      }
+                                      placeholder="Days (0=none)"
+                                      className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-indigo-500"
+                                    />
+                                  )}
+                                  {editPromoValidityType === "FIXED_DATE" && (
+                                    <input
+                                      type="date"
+                                      required
+                                      value={editPromoExpiresAt}
+                                      onChange={(e) =>
+                                        setEditPromoExpiresAt(e.target.value)
+                                      }
+                                      className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-indigo-500"
+                                    />
+                                  )}
+                                </div>
                                 <div className="flex gap-2 pt-1">
                                   <button
                                     type="submit"
@@ -1627,6 +1740,15 @@ export default function MerchantPortalClient() {
                                     )}
                                     <p className="mt-1 text-[11px] text-slate-400">
                                       {promo.startAt.slice(0, 10)} → {promo.endAt.slice(0, 10)}
+                                      {" • "}
+                                      {promo.voucherValidityType === "PROMOTION_PERIOD"
+                                        ? "Vouchers valid during promotion period"
+                                        : promo.voucherValidityType === "FIXED_DATE" &&
+                                            promo.voucherExpiresAt
+                                          ? `Vouchers expire ${promo.voucherExpiresAt.slice(0, 10)}`
+                                          : (promo.voucherValidityDays ?? 30) > 0
+                                            ? `Vouchers valid ${promo.voucherValidityDays ?? 30}d after award`
+                                            : "Vouchers never expire"}
                                     </p>
                                   </div>
                                 </div>
@@ -1710,7 +1832,6 @@ export default function MerchantPortalClient() {
                                         setAddingVoucherPromoId(promo.id);
                                         setNewVoucherTitle("");
                                         setNewVoucherCost(currency === "POIN" ? 25 : 5);
-                                        setNewVoucherValidity(30);
                                       }
                                     }}
                                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
@@ -1736,41 +1857,24 @@ export default function MerchantPortalClient() {
                                     placeholder="Voucher title"
                                     className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
                                   />
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        value={newVoucherCost}
-                                        onChange={(e) =>
-                                          setNewVoucherCost(
-                                            Math.max(1, Number(e.target.value) || 1)
-                                          )
-                                        }
-                                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
-                                      />
-                                      <span className="text-[10px] text-slate-500">
-                                        {currency === "POIN"
-                                          ? "Poin needed"
-                                          : "Stamps needed"}
-                                      </span>
-                                    </div>
-                                    <div>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        value={newVoucherValidity}
-                                        onChange={(e) =>
-                                          setNewVoucherValidity(
-                                            Math.max(0, Number(e.target.value) || 0)
-                                          )
-                                        }
-                                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
-                                      />
-                                      <span className="text-[10px] text-slate-500">
-                                        Valid days (0=none)
-                                      </span>
-                                    </div>
+                                  <div>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      value={newVoucherCost}
+                                      onChange={(e) =>
+                                        setNewVoucherCost(
+                                          Math.max(1, Number(e.target.value) || 1)
+                                        )
+                                      }
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                                    />
+                                    <span className="text-[10px] text-slate-500">
+                                      {currency === "POIN"
+                                        ? "Poin needed"
+                                        : "Stamps needed"}
+                                      {" "}• validity follows promotion
+                                    </span>
                                   </div>
                                   <button
                                     type="submit"
@@ -1815,47 +1919,26 @@ export default function MerchantPortalClient() {
                                               }
                                               className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
                                             />
-                                            <div className="grid grid-cols-2 gap-2">
-                                              <div>
-                                                <input
-                                                  type="number"
-                                                  min={1}
-                                                  value={editVoucherCost}
-                                                  onChange={(e) =>
-                                                    setEditVoucherCost(
-                                                      Math.max(
-                                                        1,
-                                                        Number(e.target.value) || 1
-                                                      )
+                                            <div>
+                                              <input
+                                                type="number"
+                                                min={1}
+                                                value={editVoucherCost}
+                                                onChange={(e) =>
+                                                  setEditVoucherCost(
+                                                    Math.max(
+                                                      1,
+                                                      Number(e.target.value) || 1
                                                     )
-                                                  }
-                                                  className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
-                                                />
-                                                <span className="text-[10px] text-slate-500">
-                                                  {currency === "POIN"
-                                                    ? "Poin needed"
-                                                    : "Stamps needed"}
-                                                </span>
-                                              </div>
-                                              <div>
-                                                <input
-                                                  type="number"
-                                                  min={0}
-                                                  value={editVoucherValidity}
-                                                  onChange={(e) =>
-                                                    setEditVoucherValidity(
-                                                      Math.max(
-                                                        0,
-                                                        Number(e.target.value) || 0
-                                                      )
-                                                    )
-                                                  }
-                                                  className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
-                                                />
-                                                <span className="text-[10px] text-slate-500">
-                                                  Valid days
-                                                </span>
-                                              </div>
+                                                  )
+                                                }
+                                                className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                                              />
+                                              <span className="text-[10px] text-slate-500">
+                                                {currency === "POIN"
+                                                  ? "Poin needed"
+                                                  : "Stamps needed"}
+                                              </span>
                                             </div>
                                             <div className="flex gap-2">
                                               <button
@@ -1900,9 +1983,6 @@ export default function MerchantPortalClient() {
                                                 {currency === "POIN"
                                                   ? "Poin"
                                                   : "Stamp"}
-                                                {voucher.voucherValidityDays > 0
-                                                  ? ` • ${voucher.voucherValidityDays}d valid`
-                                                  : " • No expiry"}
                                               </p>
                                               {canManageStore && (
                                                 <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1917,9 +1997,6 @@ export default function MerchantPortalClient() {
                                                       );
                                                       setEditVoucherCost(
                                                         voucher.pointsCost
-                                                      );
-                                                      setEditVoucherValidity(
-                                                        voucher.voucherValidityDays
                                                       );
                                                     }}
                                                     className="text-[10px] font-semibold text-slate-600 hover:text-indigo-600"
