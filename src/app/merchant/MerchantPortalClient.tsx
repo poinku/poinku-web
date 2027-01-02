@@ -90,6 +90,17 @@ export default function MerchantPortalClient() {
   const [editPromoEnd, setEditPromoEnd] = useState("");
   const [savingPromoId, setSavingPromoId] = useState<string | null>(null);
 
+  // Per-promotion Voucher add/edit state
+  const [addingVoucherPromoId, setAddingVoucherPromoId] = useState<string | null>(null);
+  const [newVoucherTitle, setNewVoucherTitle] = useState("");
+  const [newVoucherCost, setNewVoucherCost] = useState(5);
+  const [newVoucherValidity, setNewVoucherValidity] = useState(30);
+  const [editingVoucherId, setEditingVoucherId] = useState<string | null>(null);
+  const [editVoucherTitle, setEditVoucherTitle] = useState("");
+  const [editVoucherCost, setEditVoucherCost] = useState(5);
+  const [editVoucherValidity, setEditVoucherValidity] = useState(30);
+  const [savingVoucherId, setSavingVoucherId] = useState<string | null>(null);
+
   const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
   const ownerUnlocked =
     Boolean(account) &&
@@ -431,6 +442,104 @@ export default function MerchantPortalClient() {
       setError("Could not reach Poinku API.");
     } finally {
       setSavingPromoId(null);
+    }
+  }
+
+  async function handleAddVoucher(
+    e: React.FormEvent,
+    promotionId: string
+  ) {
+    e.preventDefault();
+    if (!token || !newVoucherTitle.trim()) return;
+    setSavingVoucherId(promotionId);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/rewards`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+        body: JSON.stringify({
+          promotionId,
+          title: newVoucherTitle.trim(),
+          pointsCost: newVoucherCost,
+          voucherValidityDays: newVoucherValidity,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to create voucher.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+      setNewVoucherTitle("");
+      setAddingVoucherPromoId(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSavingVoucherId(null);
+    }
+  }
+
+  async function handleSaveVoucher(e: React.FormEvent, voucherId: string) {
+    e.preventDefault();
+    if (!token || !editVoucherTitle.trim()) return;
+    setSavingVoucherId(voucherId);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/rewards/${voucherId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+        body: JSON.stringify({
+          title: editVoucherTitle.trim(),
+          pointsCost: editVoucherCost,
+          voucherValidityDays: editVoucherValidity,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update voucher.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+      setEditingVoucherId(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSavingVoucherId(null);
+    }
+  }
+
+  async function handleDeleteVoucher(voucherId: string, title: string) {
+    if (!token) return;
+    if (!window.confirm(`Delete voucher "${title}"?`)) return;
+    setSavingVoucherId(voucherId);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/merchant/rewards/${voucherId}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(unlockedOwnerPin ? { "x-owner-pin": unlockedOwnerPin } : {}),
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to delete voucher.");
+        return;
+      }
+      if (data.stores) setStores(data.stores);
+      if (editingVoucherId === voucherId) setEditingVoucherId(null);
+    } catch {
+      setError("Could not reach Poinku API.");
+    } finally {
+      setSavingVoucherId(null);
     }
   }
 
@@ -1239,35 +1348,43 @@ export default function MerchantPortalClient() {
                     onSubmit={handleCreatePromotion}
                     className="mt-5 space-y-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-5"
                   >
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPromoType("STAMP");
-                          setPromoVoucherCost(5);
-                        }}
-                        className={`rounded-lg border px-3 py-2 text-xs font-bold ${
-                          promoType === "STAMP"
-                            ? "border-indigo-600 bg-white text-indigo-700 shadow-sm"
-                            : "border-slate-200 bg-transparent text-slate-600"
-                        }`}
-                      >
-                        Poinku Stamp Promotion
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPromoType("POIN");
-                          setPromoVoucherCost(25);
-                        }}
-                        className={`rounded-lg border px-3 py-2 text-xs font-bold ${
-                          promoType === "POIN"
-                            ? "border-orange-500 bg-white text-orange-700 shadow-sm"
-                            : "border-slate-200 bg-transparent text-slate-600"
-                        }`}
-                      >
-                        Poinku Poin Promotion
-                      </button>
+                    <div>
+                      <p className="mb-1.5 text-xs font-semibold text-slate-700">
+                        Currency{" "}
+                        <span className="font-normal text-slate-500">
+                          (cannot be changed after creation)
+                        </span>
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPromoType("STAMP");
+                            setPromoVoucherCost(5);
+                          }}
+                          className={`rounded-lg border px-3 py-2 text-xs font-bold ${
+                            promoType === "STAMP"
+                              ? "border-indigo-600 bg-white text-indigo-700 shadow-sm"
+                              : "border-slate-200 bg-transparent text-slate-600"
+                          }`}
+                        >
+                          Poinku Stamp Promotion
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPromoType("POIN");
+                            setPromoVoucherCost(25);
+                          }}
+                          className={`rounded-lg border px-3 py-2 text-xs font-bold ${
+                            promoType === "POIN"
+                              ? "border-orange-500 bg-white text-orange-700 shadow-sm"
+                              : "border-slate-200 bg-transparent text-slate-600"
+                          }`}
+                        >
+                          Poinku Poin Promotion
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -1391,6 +1508,10 @@ export default function MerchantPortalClient() {
                       const isEditing = editingPromoId === promo.id;
                       const isSaving = savingPromoId === promo.id;
                       const isActive = promo.isActive !== false;
+                      const currency = promo.currency ?? "STAMP";
+                      const currencyLabel =
+                        currency === "POIN" ? "Poinku Poin" : "Poinku Stamp";
+                      const promoVouchers = promo.rewards ?? [];
                       return (
                         <div
                           key={promo.id}
@@ -1414,6 +1535,16 @@ export default function MerchantPortalClient() {
                                 onSubmit={(e) => handleSavePromotion(e, promo.id)}
                                 className="space-y-2.5"
                               >
+                                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
+                                  <Lock className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span>
+                                    Currency:{" "}
+                                    <strong className="text-slate-900">
+                                      {currencyLabel}
+                                    </strong>{" "}
+                                    (locked)
+                                  </span>
+                                </div>
                                 <input
                                   type="text"
                                   required
@@ -1466,10 +1597,19 @@ export default function MerchantPortalClient() {
                               <>
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                       <p className="truncate text-sm font-bold text-slate-900">
                                         {promo.title}
                                       </p>
+                                      <span
+                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                          currency === "POIN"
+                                            ? "bg-orange-50 text-orange-700"
+                                            : "bg-indigo-50 text-indigo-700"
+                                        }`}
+                                      >
+                                        {currencyLabel}
+                                      </span>
                                       <span
                                         className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                           isActive
@@ -1552,6 +1692,285 @@ export default function MerchantPortalClient() {
                                 )}
                               </>
                             )}
+
+                            {/* Nested Vouchers strictly belonging to this Promotion */}
+                            <div className="border-t border-slate-200 pt-3">
+                              <div className="mb-2 flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                                  <Ticket className="h-3.5 w-3.5 text-indigo-600" />
+                                  Vouchers ({promoVouchers.length})
+                                </span>
+                                {canManageStore && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (addingVoucherPromoId === promo.id) {
+                                        setAddingVoucherPromoId(null);
+                                      } else {
+                                        setAddingVoucherPromoId(promo.id);
+                                        setNewVoucherTitle("");
+                                        setNewVoucherCost(currency === "POIN" ? 25 : 5);
+                                        setNewVoucherValidity(30);
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    {addingVoucherPromoId === promo.id
+                                      ? "Cancel"
+                                      : "Add Voucher"}
+                                  </button>
+                                )}
+                              </div>
+
+                              {addingVoucherPromoId === promo.id && canManageStore && (
+                                <form
+                                  onSubmit={(e) => handleAddVoucher(e, promo.id)}
+                                  className="mb-3 space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/40 p-2.5"
+                                >
+                                  <input
+                                    type="text"
+                                    required
+                                    value={newVoucherTitle}
+                                    onChange={(e) => setNewVoucherTitle(e.target.value)}
+                                    placeholder="Voucher title"
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+                                  />
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        value={newVoucherCost}
+                                        onChange={(e) =>
+                                          setNewVoucherCost(
+                                            Math.max(1, Number(e.target.value) || 1)
+                                          )
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                                      />
+                                      <span className="text-[10px] text-slate-500">
+                                        {currency === "POIN"
+                                          ? "Poin needed"
+                                          : "Stamps needed"}
+                                      </span>
+                                    </div>
+                                    <div>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={newVoucherValidity}
+                                        onChange={(e) =>
+                                          setNewVoucherValidity(
+                                            Math.max(0, Number(e.target.value) || 0)
+                                          )
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                                      />
+                                      <span className="text-[10px] text-slate-500">
+                                        Valid days (0=none)
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="submit"
+                                    disabled={savingVoucherId === promo.id}
+                                    className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                  >
+                                    {savingVoucherId === promo.id
+                                      ? "Adding..."
+                                      : "Save Voucher"}
+                                  </button>
+                                </form>
+                              )}
+
+                              {promoVouchers.length === 0 ? (
+                                <p className="text-[11px] text-slate-400">
+                                  No vouchers yet in this promotion.
+                                </p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {promoVouchers.map((voucher) => {
+                                    const vUploading =
+                                      uploadingKey === `reward:${voucher.id}`;
+                                    const vEditing = editingVoucherId === voucher.id;
+                                    return (
+                                      <div
+                                        key={voucher.id}
+                                        className="rounded-lg border border-slate-200 bg-slate-50 p-2.5"
+                                      >
+                                        {vEditing && canManageStore ? (
+                                          <form
+                                            onSubmit={(e) =>
+                                              handleSaveVoucher(e, voucher.id)
+                                            }
+                                            className="space-y-2"
+                                          >
+                                            <input
+                                              type="text"
+                                              required
+                                              value={editVoucherTitle}
+                                              onChange={(e) =>
+                                                setEditVoucherTitle(e.target.value)
+                                              }
+                                              className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                                            />
+                                            <div className="grid grid-cols-2 gap-2">
+                                              <div>
+                                                <input
+                                                  type="number"
+                                                  min={1}
+                                                  value={editVoucherCost}
+                                                  onChange={(e) =>
+                                                    setEditVoucherCost(
+                                                      Math.max(
+                                                        1,
+                                                        Number(e.target.value) || 1
+                                                      )
+                                                    )
+                                                  }
+                                                  className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                                <span className="text-[10px] text-slate-500">
+                                                  {currency === "POIN"
+                                                    ? "Poin needed"
+                                                    : "Stamps needed"}
+                                                </span>
+                                              </div>
+                                              <div>
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  value={editVoucherValidity}
+                                                  onChange={(e) =>
+                                                    setEditVoucherValidity(
+                                                      Math.max(
+                                                        0,
+                                                        Number(e.target.value) || 0
+                                                      )
+                                                    )
+                                                  }
+                                                  className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                                <span className="text-[10px] text-slate-500">
+                                                  Valid days
+                                                </span>
+                                              </div>
+                                            </div>
+                                            <div className="flex gap-2">
+                                              <button
+                                                type="submit"
+                                                disabled={
+                                                  savingVoucherId === voucher.id
+                                                }
+                                                className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+                                              >
+                                                Save
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setEditingVoucherId(null)
+                                                }
+                                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
+                                          </form>
+                                        ) : (
+                                          <div className="flex items-center gap-3">
+                                            {voucher.imageUrl ? (
+                                              <img
+                                                src={voucher.imageUrl}
+                                                alt={voucher.title}
+                                                className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                                              />
+                                            ) : (
+                                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-200/70 text-[9px] text-slate-400">
+                                                No img
+                                              </div>
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                              <p className="truncate text-xs font-bold text-slate-900">
+                                                {voucher.title}
+                                              </p>
+                                              <p className="text-[11px] font-semibold text-indigo-600">
+                                                {voucher.pointsCost}{" "}
+                                                {currency === "POIN"
+                                                  ? "Poin"
+                                                  : "Stamp"}
+                                                {voucher.voucherValidityDays > 0
+                                                  ? ` • ${voucher.voucherValidityDays}d valid`
+                                                  : " • No expiry"}
+                                              </p>
+                                              {canManageStore && (
+                                                <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setEditingVoucherId(
+                                                        voucher.id
+                                                      );
+                                                      setEditVoucherTitle(
+                                                        voucher.title
+                                                      );
+                                                      setEditVoucherCost(
+                                                        voucher.pointsCost
+                                                      );
+                                                      setEditVoucherValidity(
+                                                        voucher.voucherValidityDays
+                                                      );
+                                                    }}
+                                                    className="text-[10px] font-semibold text-slate-600 hover:text-indigo-600"
+                                                  >
+                                                    Edit
+                                                  </button>
+                                                  <label className="cursor-pointer text-[10px] font-semibold text-slate-600 hover:text-indigo-600">
+                                                    {vUploading
+                                                      ? "Uploading..."
+                                                      : "Image"}
+                                                    <input
+                                                      type="file"
+                                                      accept="image/jpeg,image/png,image/webp"
+                                                      className="hidden"
+                                                      disabled={vUploading}
+                                                      onChange={(e) => {
+                                                        const file =
+                                                          e.target.files?.[0];
+                                                        if (file)
+                                                          void handleImageUpload(
+                                                            "reward",
+                                                            voucher.id,
+                                                            file
+                                                          );
+                                                        e.target.value = "";
+                                                      }}
+                                                    />
+                                                  </label>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      handleDeleteVoucher(
+                                                        voucher.id,
+                                                        voucher.title
+                                                      )
+                                                    }
+                                                    className="text-[10px] font-semibold text-red-600 hover:text-red-700"
+                                                  >
+                                                    Delete
+                                                  </button>
+                                                </div>
+                                              )}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );
@@ -1559,73 +1978,6 @@ export default function MerchantPortalClient() {
                   </div>
                 )}
               </div>
-
-              {(selectedStore.rewards?.length ?? 0) > 0 && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <div className="flex items-center gap-2">
-                      <Ticket className="h-5 w-5 text-indigo-600" />
-                      <h2 className="text-lg font-black text-slate-900">
-                        Vouchers
-                      </h2>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Upload JPG, PNG, or WebP images (max 3MB) for each voucher.
-                    </p>
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                      {selectedStore.rewards?.map((reward) => {
-                        const isUploading = uploadingKey === `reward:${reward.id}`;
-                        return (
-                          <div
-                            key={reward.id}
-                            className="flex items-center gap-4 rounded-xl border border-slate-200 p-4"
-                          >
-                            {reward.imageUrl ? (
-                              <img
-                                src={reward.imageUrl}
-                                alt={reward.title}
-                                className="h-20 w-20 shrink-0 rounded-xl object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[10px] font-medium text-slate-400">
-                                No image
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-bold text-slate-900">
-                                {reward.title}
-                              </p>
-                              <p className="mt-0.5 text-xs font-semibold text-indigo-600">
-                                {reward.pointsCost} pts/stamps
-                              </p>
-                              {canManageStore ? (
-                              <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                                <ImagePlus className="h-3.5 w-3.5" />
-                                {isUploading ? "Uploading..." : "Upload Image"}
-                                <input
-                                  type="file"
-                                  accept="image/jpeg,image/png,image/webp"
-                                  className="hidden"
-                                  disabled={isUploading}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) void handleImageUpload("reward", reward.id, file);
-                                    e.target.value = "";
-                                  }}
-                                />
-                              </label>
-                              ) : (
-                                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                                  <Lock className="h-3 w-3" />
-                                  Owner only
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
             </div>
           </div>
         )}

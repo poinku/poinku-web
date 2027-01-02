@@ -21,13 +21,16 @@ export interface PromotionSummary {
   title: string;
   description: string | null;
   bannerUrl: string | null;
+  currency?: "STAMP" | "POIN";
   startAt: string;
   endAt: string;
   isActive?: boolean;
+  rewards?: RewardSummary[];
 }
 
 export interface RewardSummary {
   id: string;
+  promotionId?: string | null;
   title: string;
   description: string | null;
   imageUrl: string | null;
@@ -35,6 +38,7 @@ export interface RewardSummary {
   pointSystemId: string | null;
   voucherValidityDays: number;
   endAt: string;
+  isActive?: boolean;
 }
 
 export interface MerchantStore {
